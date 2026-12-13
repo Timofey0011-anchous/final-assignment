@@ -1,0 +1,20 @@
+OK Свободно [('HD-01',), ('NB-02',)]
+OK select * from desk.holder 42501
+OK call desk.issue(6,1,current_date) 42501
+OK update desk.loan set returned=current_date where id=2 42501
+OK select * from desk.audit 42501
+OK insert into desk.device(tag,title) values ('NB-01','Дубль') 23505
+OK insert into desk.holder(card,cohort) values ('xyz','Test') 23514
+OK Сводка [('CM-01', 1, 0), ('HD-01', 0, 0), ('NB-01', 1, 0), ('NB-02', 1, 1), ('PJ-01', 2, 1), ('TB-01', 1, 0)]
+OK Просрочки 10 []
+OK Просрочки 11 [('NB-01', 1), ('NB-02', 1)]
+OK Просрочки 12 [('NB-01', 2)]
+OK Просрочки 14 [('NB-01', 4), ('CM-01', 1)]
+OK Один день [('CM-01',)]
+OK call desk.issue(6,1,current_date+31) P0001
+OK call desk.issue(6,1,current_date-1) P0001
+OK call desk.issue(6,999999,current_date) 23503
+OK call desk.issue(6,2,current_date) P0001
+OK call desk.take_back(9) P0001
+OK Журнал [('Выдача', 'desk_admin'), ('Возврат', 'desk_admin')]
+OK Статус (True,)

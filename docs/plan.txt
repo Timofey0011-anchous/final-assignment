@@ -1,0 +1,36 @@
+BEGIN
+SELECT 100000
+ANALYZE
+                                        QUERY PLAN                                         
+-------------------------------------------------------------------------------------------
+ Aggregate  (cost=1698.25..1698.26 rows=1 width=8) (actual rows=1 loops=1)
+   Buffers: local hit=448
+   ->  Seq Scan on sample  (cost=0.00..1698.00 rows=100 width=0) (actual rows=100 loops=1)
+         Filter: (issued = '2025-01-01'::date)
+         Rows Removed by Filter: 99900
+         Buffers: local hit=448
+ Planning:
+   Buffers: shared hit=14
+ Planning Time: 0.130 ms
+ Execution Time: 13.867 ms
+(10 rows)
+
+CREATE INDEX
+                                                 QUERY PLAN                                                  
+-------------------------------------------------------------------------------------------------------------
+ Aggregate  (cost=245.55..245.56 rows=1 width=8) (actual rows=1 loops=1)
+   Buffers: local hit=100 read=2
+   ->  Bitmap Heap Scan on sample  (cost=5.07..245.30 rows=100 width=0) (actual rows=100 loops=1)
+         Recheck Cond: (issued = '2025-01-01'::date)
+         Heap Blocks: exact=100
+         Buffers: local hit=100 read=2
+         ->  Bitmap Index Scan on sample_issue  (cost=0.00..5.04 rows=100 width=0) (actual rows=100 loops=1)
+               Index Cond: (issued = '2025-01-01'::date)
+               Buffers: local read=2
+ Planning:
+   Buffers: shared hit=4, local read=1
+ Planning Time: 0.168 ms
+ Execution Time: 0.132 ms
+(13 rows)
+
+ROLLBACK

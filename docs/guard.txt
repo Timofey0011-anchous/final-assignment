@@ -1,0 +1,5 @@
+BEGIN
+SET
+psql:lab/tests/guard.sql:20: NOTICE:  OK. Недопустимое изменение выдачи
+DO
+ROLLBACK

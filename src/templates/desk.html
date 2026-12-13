@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Практикум · Учёт техники</title>
+<link rel="stylesheet" href="/static/style.css">
+{% macro token() %}<input type="hidden" name="csrf" value="{{session.csrf}}">{% endmacro %}
+{% macro dt(d) %}{{d.strftime('%d.%m.%Y')}}{% endmacro %}
+{% macro empty(n) %}<tr><td colspan="{{n}}">Нет записей</td></tr>{% endmacro %}
+<header><div><strong>▥ &nbsp; Практикум</strong><span>Учёт техники</span>
+{% if role %}<form method="post" action="/logout">{{token()}}{{role}} <button>Выйти</button></form>{% endif %}</div></header>
+<main>
+{% if role %}<nav>{% for k,v in menus.items() %}<a class="{{'active' if k==page}}" href="/{{k}}">{{v}}</a>{% endfor %}</nav>
+<h1>{{menus[page]}}</h1>{% endif %}
+{% for msg in get_flashed_messages() %}<p role="status">{{msg}}</p>{% endfor %}
+{% if page=='login' %}
+<form method="post" class="login">{{token()}}<h1>Вход в систему</h1>
+<label>Пользователь PostgreSQL<input name="login" required autocomplete="username"></label>
+<label>Пароль<input type="password" name="password" required autocomplete="current-password"></label>
+<button>Войти</button></form>
+{% elif page=='catalog' %}
+<form><label>Инвентарный номер или название<input name="q" value="{{q}}" placeholder="Например, NB-01" maxlength="60"></label><button>Найти</button><a href="/catalog">Сбросить</a></form>
+<table><tr><th>Номер</th><th>Устройство</th><th>Состояние</th></tr>
+{% for tag,title,free in rows %}<tr><td>{{tag}}</td><td>{{title}}</td><td><span class="{{'free' if free else 'busy'}}">{{'Свободно' if free else 'Выдано'}}</span></td></tr>{% else %}{{empty(3)}}{% endfor %}</table>
+{% elif page=='loans' %}
+{% if devices and holders %}
+<form method="post">{{token()}}<label>Свободное устройство<select name="device">{% for id,tag,title,f in devices %}<option value="{{id}}">{{tag}} · {{title}}</option>{% endfor %}</select></label>
+<label>Билет и группа<select name="holder">{% for id,card,cohort in holders %}<option value="{{id}}">{{card}} · {{cohort}}</option>{% endfor %}</select></label>
+<label>Вернуть до конца дня<input name="due" type="date" min="{{today}}" max="{{limit}}" value="{{today}}" required></label>
+<button name="action" value="issue">Выдать</button></form>
+{% else %}<p>Для выдачи нужны свободное устройство и карточка получателя.</p>{% endif %}
+<h2>На руках · {{rows|length}}</h2>
+<table><tr><th>Номер</th><th>Билет</th><th>Срок возврата</th><th>Действие</th></tr>
+{% for id,tag,card,due in rows %}<tr><td>{{tag}}</td><td>{{card}}</td><td>{{dt(due)}} {% if due<today %}<span class="late">Просрочено</span>{% endif %}</td><td>
+<form method="post">{{token()}}<input type="hidden" name="loan" value="{{id}}"><button name="action" value="return" aria-label="Принять {{tag}}">Принять</button></form></td></tr>{% else %}{{empty(4)}}{% endfor %}</table>
+{% elif page=='reports' %}
+<form><label>Начало периода<input type="date" name="start" value="{{start}}" max="{{today}}" required></label><label>Конец периода<input type="date" name="end" value="{{end}}" max="{{today}}" required></label><button>Показать</button>
+{% if totals is defined %}<button type="button" id="print">Печать</button><script src="/static/print.js"></script>{% endif %}</form>
+{% if totals is defined %}
+<h2>Движение техники за {{dt(start)}} – {{dt(end)}}</h2>
+<table><tr><th>Номер</th><th>Устройство</th><th>Выдано</th><th>Из них возвращено</th></tr>
+{% for row in totals %}<tr>{% for col in row %}<td>{{col}}</td>{% endfor %}</tr>{% endfor %}
+<tr class="sum"><td colspan="2">Итого</td><td>{{totals|sum(attribute=2)}}</td><td>{{totals|sum(attribute=3)}}</td></tr></table>
+<h2>Просрочки на конец дня {{dt(end)}} · {{late|length}}</h2>
+<table><tr><th>Номер</th><th>Билет</th><th>Группа</th><th>Срок возврата</th><th>Дней просрочки</th></tr>
+{% for t,c,g,d,n in late %}<tr><td>{{t}}</td><td>{{c}}</td><td>{{g}}</td><td>{{dt(d)}}</td><td>{{n}}</td></tr>{% else %}{{empty(5)}}{% endfor %}</table>
+{% endif %}
+{% elif page=='manage' %}
+<h2>Новое устройство</h2><form method="post">{{token()}}<label>Номер (латиница, цифры и дефис)<input name="tag" minlength="2" maxlength="12" required></label><label>Название<input name="title" maxlength="60" required></label><button name="action" value="device">Добавить устройство</button></form>
+<h2>Новый получатель</h2><form method="post">{{token()}}<label>Номер билета (от 4 до 8 цифр)<input name="card" pattern="[0-9]{4,8}" required></label><label>Группа<input name="cohort" maxlength="20" required></label><button name="action" value="holder">Добавить карточку</button></form>
+{% elif page=='audit' %}
+<h2>Последние 100 операций</h2><table><tr><th>Время (Новосибирск)</th><th>Пользователь</th><th>Действие</th><th>Код выдачи</th></tr>
+{% for tm,user,act,num in rows %}<tr><td>{{tm.strftime('%d.%m.%Y %H:%M:%S')}}</td><td>{{user}}</td><td>{{act}}</td><td>{{num}}</td></tr>{% else %}{{empty(4)}}{% endfor %}</table>
+{% endif %}</main></html>
