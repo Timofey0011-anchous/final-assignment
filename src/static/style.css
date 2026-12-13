@@ -6,3 +6,11 @@ label,select,input{min-width:0}
 select{max-width:100%}
 #print:disabled{background:#e2e8ee;color:#526373;cursor:default}
 @media print{thead{display:table-header-group}td{overflow-wrap:anywhere}table{box-shadow:none}}
+/* Системная печать из меню браузера доступна даже при неактивной кнопке. */
+@media print {
+    main.period-changed :is(h2,table) { display:none }
+    main.period-changed::after {
+        display:block;
+        content:"Период изменён. Нажмите «Показать» и повторите печать.";
+    }
+}
