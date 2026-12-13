@@ -4,14 +4,14 @@ SET search_path = desk, pg_catalog;
 CREATE TABLE device (
     id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     tag varchar(12) NOT NULL UNIQUE
-        CHECK (tag ~ '^[A-Z0-9-]{2,12}$'),
-    title varchar(60) NOT NULL CHECK (btrim(title) <> '')
+        CHECK (tag ~ '^[A-Z0-9][A-Z0-9-]{1,11}$'),
+    title varchar(60) NOT NULL CHECK (title ~ '[^[:space:]]')
 );
 
 CREATE TABLE holder (
     id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     card varchar(8) NOT NULL UNIQUE CHECK (card ~ '^[0-9]{4,8}$'),
-    cohort varchar(20) NOT NULL CHECK (btrim(cohort) <> '')
+    cohort varchar(20) NOT NULL CHECK (cohort ~ '[^[:space:]]')
 );
 
 CREATE TABLE loan (
@@ -70,7 +70,7 @@ CREATE TRIGGER log_loan AFTER INSERT OR UPDATE ON loan
 
 -- Ввод выполняется от имени владельца без права входа.
 CREATE PROCEDURE issue(p_device int, p_holder int, p_due date)
-LANGUAGE plpgsql SECURITY DEFINER
+LANGUAGE plpgsql SECURITY DEFINER SET timezone = 'Asia/Novosibirsk'
 SET search_path = pg_catalog, desk, pg_temp AS $$
 BEGIN
     IF p_due IS NULL OR p_due NOT BETWEEN current_date AND current_date + 30 THEN
@@ -84,7 +84,7 @@ END $$;
 
 -- Закрывается конкретная выдача, даже если страница устарела.
 CREATE PROCEDURE take_back(p_loan int)
-LANGUAGE plpgsql SECURITY DEFINER
+LANGUAGE plpgsql SECURITY DEFINER SET timezone = 'Asia/Novosibirsk'
 SET search_path = pg_catalog, desk, pg_temp AS $$
 BEGIN
     UPDATE loan SET returned = current_date
@@ -108,24 +108,38 @@ JOIN holder h ON h.id = l.holder_id;
 -- На конец дня возврат в выбранную дату уже учтён.
 CREATE FUNCTION overdue(p_day date)
 RETURNS TABLE(tag varchar, card varchar, cohort varchar, due date, days int)
-LANGUAGE sql STABLE SET search_path = pg_catalog, desk, pg_temp AS $$
-    SELECT tag, card, cohort, due, p_day - due
-    FROM history
-    WHERE issued <= p_day AND due < p_day
-      AND (returned IS NULL OR returned > p_day)
-    ORDER BY due, tag
-$$;
+LANGUAGE plpgsql STABLE SET timezone = 'Asia/Novosibirsk'
+SET search_path = pg_catalog, desk, pg_temp AS $$
+BEGIN
+    IF p_day IS NULL OR NOT isfinite(p_day) OR p_day > current_date THEN
+        RAISE EXCEPTION 'Проверьте дату отчёта' USING ERRCODE = '22023';
+    END IF;
+    RETURN QUERY
+    SELECT h.tag, h.card, h.cohort, h.due, p_day - h.due
+    FROM history h
+    WHERE h.issued <= p_day AND h.due < p_day
+      AND (h.returned IS NULL OR h.returned > p_day)
+    ORDER BY h.due, h.tag;
+END $$;
 
 -- Устройства без выдач сохраняются в сводке.
 CREATE FUNCTION turnover(p_start date, p_end date)
 RETURNS TABLE(tag varchar, title varchar, total bigint, closed bigint)
-LANGUAGE sql STABLE SET search_path = pg_catalog, desk, pg_temp AS $$
+LANGUAGE plpgsql STABLE SET timezone = 'Asia/Novosibirsk'
+SET search_path = pg_catalog, desk, pg_temp AS $$
+BEGIN
+    IF p_start IS NULL OR p_end IS NULL OR p_start > p_end
+       OR NOT isfinite(p_start) OR NOT isfinite(p_end)
+       OR p_end > current_date THEN
+        RAISE EXCEPTION 'Проверьте период' USING ERRCODE = '22023';
+    END IF;
+    RETURN QUERY
     SELECT d.tag, d.title, count(l.id),
            count(l.id) FILTER (WHERE l.returned <= p_end)
     FROM device d LEFT JOIN loan l ON l.device_id = d.id
         AND l.issued BETWEEN p_start AND p_end
-    GROUP BY d.id ORDER BY count(l.id) DESC, d.tag
-$$;
+    GROUP BY d.id ORDER BY count(l.id) DESC, d.tag;
+END $$;
 
 REVOKE ALL ON SCHEMA desk FROM PUBLIC;
 REVOKE ALL ON ALL ROUTINES IN SCHEMA desk FROM PUBLIC;

@@ -10,7 +10,7 @@ password=os.getenv('desk_user') or getpass('desk_user: ')
 def connect():
     return psycopg.connect(user='desk_user',password=password,
         host=os.getenv('PGHOST','127.0.0.1'),dbname=os.getenv('PGDATABASE','lab'),
-        client_encoding='UTF8', options='-c timezone=Asia/Novosibirsk')
+        client_encoding='UTF8', require_auth='scram-sha-256', options='-c timezone=Asia/Novosibirsk')
 
 def worker(holder):
     try:
@@ -25,4 +25,5 @@ with ThreadPoolExecutor(2) as ex:
 with connect() as c:
     n=c.execute('SELECT count(*) FROM desk.loan WHERE device_id=6 AND returned IS NULL').fetchone()[0]
 print(result,'Открытых выдач HD-01:',n)
-assert result==['OK','Устройство уже выдано'] and n==1
+if result != ['OK','Устройство уже выдано'] or n != 1:
+    raise AssertionError((result, n))

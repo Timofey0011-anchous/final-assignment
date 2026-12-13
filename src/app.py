@@ -25,9 +25,10 @@ def protect():
     if request.method == 'POST' and request.form.get('csrf') != session['csrf']:
         abort(400)
     with lock:
-        for key, (conn, last) in list(pool.items()):
+        for key, (conn, last, guard) in list(pool.items()):
             if monotonic() - last >= 900 or conn.closed:
-                pool.pop(key)[0].close()
+                with guard:
+                    pool.pop(key)[0].close()
 
 @app.after_request
 def headers(response):
@@ -39,7 +40,9 @@ def headers(response):
 def logout():
     with lock:
         if session.get('key') in pool:
-            pool.pop(session['key'])[0].close()
+            conn, _, guard = pool.pop(session['key'])
+            with guard:
+                conn.close()
     session.clear()
     return redirect('/')
 
@@ -54,7 +57,8 @@ def login():
             try:
                 conn = psycopg.connect(host=os.getenv('PGHOST','127.0.0.1'),
                     port=os.getenv('PGPORT','5432'), dbname=os.getenv('PGDATABASE','lab'),
-                    user=name, password=pw, connect_timeout=4, autocommit=True,
+                    user=name, password=pw, require_auth='scram-sha-256',
+                    connect_timeout=4, autocommit=True,
                     options='-c statement_timeout=5000 -c timezone=Asia/Novosibirsk',
                     client_encoding='UTF8')
                 with lock:
@@ -63,7 +67,7 @@ def login():
                         abort(503)
                     session.clear()
                     session.update(key=secrets.token_urlsafe(32), user=name)
-                    pool[session['key']] = (conn, monotonic())
+                    pool[session['key']] = (conn, monotonic(), RLock())
                 return redirect('/catalog')
             except psycopg.Error:
                 pass
@@ -113,7 +117,7 @@ def fetch(conn, page):
             if start > end or end > today:
                 raise ValueError
         except ValueError:
-            flash('Проверьте границы периода. Конец не может быть позже сегодняшнего дня.')
+            flash('Проверьте границы периода. Начало должно быть не позже конца, конец — не позже текущей даты.')
             return dict(data,start=a,end=b)
         totals = conn.execute('SELECT * FROM desk.turnover(%s,%s)', (start,end)).fetchall()
         late = conn.execute('SELECT * FROM desk.overdue(%s)', (end,)).fetchall()
@@ -130,11 +134,18 @@ def desk(page):
     with lock:
         if key not in pool:
             return redirect('/')
-        conn = pool[key][0]
-        pool[key] = (conn, monotonic())
+        conn, _, guard = pool[key]
+        pool[key] = (conn, monotonic(), guard)
+    with guard:
+        if conn.closed:
+            return redirect('/')
+        return handle_page(conn, page)
+
+def handle_page(conn, page):
     user = session['user']
-    count = {'desk_admin':5, 'desk_user':3, 'desk_view':1}[user]
-    allowed = dict(list(menus.items())[:count])
+    access = {'desk_admin': set(menus), 'desk_user': {'catalog','loans','reports'},
+              'desk_view': {'catalog'}}
+    allowed = {k:v for k,v in menus.items() if k in access[user]}
     if page not in allowed:
         abort(403)
     try:
@@ -148,8 +159,12 @@ def desk(page):
             except (psycopg.IntegrityError, psycopg.DataError, ValueError, KeyError):
                 flash('Проверьте значения полей и выбранные записи')
             return redirect(url_for('desk',page=page))
+        # На обеих таблицах отчёта отражено одно состояние базы.
+        with conn.transaction():
+            conn.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY')
+            data = fetch(conn, page)
         return render_template('desk.html', page=page, menus=allowed,
-                               role=users[user], **fetch(conn,page))
+                               role=users[user], **data)
     except psycopg.errors.InsufficientPrivilege:
         abort(403)
     except psycopg.Error:

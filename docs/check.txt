@@ -15,6 +15,26 @@ OK call desk.issue(6,1,current_date+31) P0001
 OK call desk.issue(6,1,current_date-1) P0001
 OK call desk.issue(6,999999,current_date) 23503
 OK call desk.issue(6,2,current_date) P0001
-OK call desk.take_back(9) P0001
+OK call desk.take_back(12) P0001
 OK Журнал [('Выдача', 'desk_admin'), ('Возврат', 'desk_admin')]
 OK Статус (True,)
+OK select * from desk.overdue(current_date) 42501
+OK call desk.take_back(2) 42501
+OK insert into desk.holder(card,cohort) values ('9998','Тест') 42501
+OK delete from desk.loan where id=2 42501
+OK update desk.audit set actor=current_user 42501
+OK insert into desk.device(id,tag,title) overriding system value values (500,'XX-09','Тест') 42501
+OK insert into desk.device(tag,title) values ('--','Тест') 23514
+OK insert into desk.holder(card,cohort) values ('1001','ЛАБ-04') 23505
+OK select * from desk.turnover(current_date,current_date-1) 22023
+OK select * from desk.turnover(null,current_date) 22023
+OK select * from desk.overdue(current_date+1) 22023
+OK select * from desk.overdue(null) 22023
+OK call desk.issue(6,1,null) P0001
+OK call desk.issue(999999,1,current_date) 23503
+OK До первой выдачи (Decimal('0'), Decimal('0'))
+OK Поздний возврат ещё не учтён (1, 0)
+OK Билет с ведущими нулями ('0012',)
+OK call desk.take_back(12) P0001
+OK Активна новая выдача [(2,)]
+OK Откат выдачи вместе с журналом (0,)
