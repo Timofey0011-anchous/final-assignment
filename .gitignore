@@ -1,5 +1,39 @@
+# Окружение Python и настройки редакторов
 .venv/
+venv/
 __pycache__/
-*.pyc
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.coverage
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+*.log
+
+# Локальные настройки подключения и ключи
 .env
-lab_backup*.dump
+.env.*
+.pgpass
+pgpass.conf
+.pg_service.conf
+*.pem
+*.key
+*.pfx
+
+# В репозиторий входит только исходный учебный дамп
+*.dump
+!/sql/lab.dump
+*.backup
+*.bak
+*.sql.gz
+*.sql
+!/sql/roles.sql
+!/sql/schema.sql
+!/sql/demo.sql
+!/tests/guard.sql
+!/tests/plan.sql
+*.zip
+*.docx
+*.bundle
