@@ -10,13 +10,16 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--demo-copy', required=True, action='store_true',
                     help='Подтверждение работы на копии. Возврат будет сохранён.')
 parser.parse_args()
+database = os.getenv('PGDATABASE', '').strip()
+if not database or database.lower() == 'lab':
+    raise SystemExit('Укажите в PGDATABASE отдельную копию базы, отличную от lab.')
 password = os.getenv('desk_user') or getpass('desk_user: ')
 
 
 def connect():
     return psycopg.connect(user='desk_user', password=password, autocommit=True,
                            host=os.getenv('PGHOST', '127.0.0.1'),
-                           dbname=os.getenv('PGDATABASE', 'lab'),
+                           dbname=database,
                            require_auth='scram-sha-256', client_encoding='UTF8',
                            options='-c timezone=Asia/Novosibirsk -c statement_timeout=5000')
 

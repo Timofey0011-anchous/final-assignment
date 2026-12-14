@@ -1,4 +1,5 @@
 """Два оператора выдают один диск. Запускайте только на копии учебной базы."""
+import argparse
 import os
 from concurrent.futures import ThreadPoolExecutor
 from getpass import getpass
@@ -6,16 +7,25 @@ from threading import Barrier
 
 import psycopg
 
-gate = Barrier(2)
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('--demo-copy', required=True, action='store_true',
+                    help='Подтверждение работы на копии. Выдача будет сохранена.')
+parser.parse_args()
+database = os.getenv('PGDATABASE', '').strip()
+if not database or database.lower() == 'lab':
+    raise SystemExit('Укажите в PGDATABASE отдельную копию базы, отличную от lab.')
 password = os.getenv('desk_user') or getpass('desk_user: ')
 
 
 def connect():
     return psycopg.connect(user='desk_user', password=password,
                            host=os.getenv('PGHOST', '127.0.0.1'),
-                           dbname=os.getenv('PGDATABASE', 'lab'),
+                           dbname=database,
                            client_encoding='UTF8', require_auth='scram-sha-256',
                            options='-c timezone=Asia/Novosibirsk -c statement_timeout=10000')
+
+
+gate = Barrier(2)
 
 
 def worker(holder):
